@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Experiencias Lumínicas — VR / 360°</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;600&display=swap" rel="stylesheet">
+
+  <!-- A-Frame (VR / 360 / Desktop WebXR) -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+
+  <!-- GSAP (GreenSock Animation Platform) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05050a;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+
+    /* Subtle glassmorphism for HUD buttons */
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* Glowing primary start button */
+    .start-btn {
+      position: relative;
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 0 35px rgba(56, 189, 248, 0.15), inset 0 0 20px rgba(255, 255, 255, 0.05);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .start-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.6);
+      box-shadow: 0 0 50px rgba(56, 189, 248, 0.35), inset 0 0 25px rgba(255, 255, 255, 0.1);
+      transform: translateY(-2px);
+    }
+
+    .start-btn:active {
+      transform: translateY(0px) scale(0.98);
+    }
+
+    /* Ensure A-Frame canvas sits behind UI overlays */
+    a-scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Position A-Frame VR button nicely */
+    .a-enter-vr {
+      bottom: 24px !important;
+      right: 24px !important;
+      z-index: 30 !important;
+    }
+  </style>
+</head>
+<body class="bg-[#05050a] text-slate-100">
+
+  <!-- =========================================================
+       1. MINIMALIST START MENU (Front-End Overlay in Spanish)
+       ========================================================= -->
+  <div id="start-menu"
+       class="fixed inset-0 z-50 flex flex-col items-center justify-center px-6 text-center bg-[#05050a]/95 backdrop-blur-xl">
+
+    <!-- Subtle decorative radial glow behind title -->
+    <div id="menu-glow"
+         class="pointer-events-none absolute w-[500px] h-[500px] rounded-full opacity-30 blur-[120px]"
+         style="background: radial-gradient(circle, #38bdf8 0%, #a855f7 45%, transparent 75%);">
+    </div>
+
+    <div class="relative z-10 max-w-2xl flex flex-col items-center gap-6">
+      <span class="menu-stagger text-[11px] sm:text-xs uppercase tracking-[0.45em] text-slate-400 font-light">
+        Experiencia Inmersiva VR • 360° • Desktop
+      </span>
+
+      <h1 class="menu-stagger text-4xl sm:text-6xl md:text-7xl font-extralight tracking-tight text-white leading-tight">
+        Experiencias <br class="sm:hidden">
+        <span class="font-normal bg-gradient-to-r from-cyan-300 via-sky-200 to-violet-300 bg-clip-text text-transparent">
+          Lumínicas
+        </span>
+      </h1>
+
+      <p class="menu-stagger text-sm sm:text-base text-slate-400 font-light max-w-md leading-relaxed">
+        Adéntrate en una estancia oscura rodeada de luz e imágenes flotantes.
+        Pulsa cualquier esfera para desencadenar una reacción de color en el espacio.
+      </p>
+
+      <div class="menu-stagger mt-4">
+        <button id="start-btn"
+                class="start-btn px-10 py-4 rounded-full text-xs sm:text-sm uppercase tracking-[0.28em] font-medium text-white cursor-pointer">
+          Iniciar Experiencia
+        </button>
+      </div>
+
+      <div class="menu-stagger mt-6 flex flex-wrap items-center justify-center gap-6 text-[11px] text-slate-500 tracking-widest uppercase">
+        <span>Ratón / Táctil</span>
+        <span class="w-1 h-1 rounded-full bg-slate-700"></span>
+        <span>Giroscopio 360°</span>
+        <span class="w-1 h-1 rounded-full bg-slate-700"></span>
+        <span>WebXR VR</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       2. MINIMAL HUD (Visible inside the experience)
+       ========================================================= -->
+  <div id="hud"
+       class="fixed inset-x-0 top-0 z-40 flex items-center justify-between px-5 py-5 sm:px-8 sm:py-6 pointer-events-none opacity-0">
+
+    <!-- Subtle hint -->
+    <div class="glass-btn px-4 py-2 rounded-full text-[11px] sm:text-xs text-slate-300 font-light tracking-wide flex items-center gap-2.5">
+      <span class="inline-block w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+      <span>Haz clic en las bolas de luz &bull; Arrastra para explorar 360°</span>
+    </div>
+
+    <!-- Reset Button -->
+    <button id="reset-btn"
+            class="glass-btn pointer-events-auto px-4 py-2 rounded-full text-[11px] sm:text-xs uppercase tracking-[0.2em] text-slate-200 hover:text-white cursor-pointer flex items-center gap-2">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+      </svg>
+      <span>Reiniciar</span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       3. A-FRAME 3D / VR / 360° SCENE
+       ========================================================= -->
+  <a-scene id="vr-scene"
+           renderer="antialias: true; colorManagement: true; physicallyCorrectLights: true;"
+           fog="type: exponential; color: #05050a; density: 0.042;"
+           background="color: #05050a"
+           cursor="rayOrigin: mouse"
+           raycaster="objects: .interactive-sphere"
+           vr-mode-ui="enabled: true">
+
+    <!-- External Assets (High-Res Atmospheric / Abstract / Space Unsplash Images) -->
+    <a-assets timeout="8000">
+      <img id="img-1" crossorigin="anonymous" src="https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-2" crossorigin="anonymous" src="https://images.unsplash.com/photo-1444703686981-a3abbc4d4fe3?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-3" crossorigin="anonymous" src="https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-4" crossorigin="anonymous" src="https://images.unsplash.com/photo-1507499739999-097706ad8914?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-5" crossorigin="anonymous" src="https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-6" crossorigin="anonymous" src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-7" crossorigin="anonymous" src="https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=1000&q=80">
+      <img id="img-8" crossorigin="anonymous" src="https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?auto=format&fit=crop&w=1000&q=80">
+    </a-assets>
+
+    <!-- Dark 360-degree Atmospheric Room / Sky -->
+    <a-sky color="#05050a"></a-sky>
+
+    <!-- Dim Ambient & Subtle Center Point Light -->
+    <a-light type="ambient" color="#1e293b" intensity="0.45"></a-light>
+    <a-light type="point" color="#38bdf8" intensity="0.5" distance="25" position="0 4 0"></a-light>
+
+    <!-- Subtle Dark Floor Grid for Spatial Grounding -->
+    <a-circle position="0 -2.6 0" rotation="-90 0 0" radius="24"
+              material="color: #070711; roughness: 0.9; metalness: 0.2; opacity: 0.85;"></a-circle>
+    <a-ring position="0 -2.58 0" rotation="-90 0 0" radius-inner="4.8" radius-outer="4.83"
+            material="color: #38bdf8; shader: flat; opacity: 0.12;"></a-ring>
+    <a-ring position="0 -2.58 0" rotation="-90 0 0" radius-inner="9.5" radius-outer="9.53"
+            material="color: #a855f7; shader: flat; opacity: 0.08;"></a-ring>
+
+    <!-- Container for Floating Background Images -->
+    <a-entity id="bg-images-container"></a-entity>
+
+    <!-- Container for Interactive Glowing Light Spheres -->
+    <a-entity id="spheres-container"></a-entity>
+
+    <!-- Camera Rig with VR Gaze Reticle & Desktop Look Controls -->
+    <a-entity id="camera-rig" position="0 1.6 0">
+      <a-camera look-controls="reverseMouseDrag: false" wasd-controls="enabled: false">
+        <!-- Subtle Center Reticle for VR Gaze / Mobile Interaction -->
+        <a-entity
+          id="vr-reticle"
+          cursor="fuse: true; fuseTimeout: 1100"
+          raycaster="objects: .interactive-sphere"
+          position="0 0 -1.2"
+          geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.014"
+          material="color: #e2e8f0; shader: flat; opacity: 0.55; transparent: true">
+        </a-entity>
+      </a-camera>
+    </a-entity>
+
+  </a-scene>
+
+  <!-- =========================================================
+       4. APPLICATION LOGIC & GSAP ANIMATIONS
+       ========================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Configuration & Color Palette ---
+      const COLOR_PALETTE = [
+        '#22d3ee', // Cyan
+        '#f472b6', // Magenta / Pink
+        '#fbbf24', // Amber / Gold
+        '#34d399', // Emerald
+        '#a78bfa', // Violet
+        '#fb7185', // Coral Rose
+        '#60a5fa'  // Electric Blue
+      ];
+
+      const IMAGE_IDS = [
+        '#img-1', '#img-2', '#img-3', '#img-4',
+        '#img-5', '#img-6', '#img-7', '#img-8'
+      ];
+
+      const INITIAL_SPHERE_COUNT = 10;
+      const MAX_SPHERES = 55; // Keeps VR performance silky smooth
+      const MIN_SPAWN_RADIUS = 0.08;
+
+      // DOM References
+      const startMenu = document.getElementById('start-menu');
+      const startBtn = document.getElementById('start-btn');
+      const menuGlow = document.getElementById('menu-glow');
+      const hud = document.getElementById('hud');
+      const resetBtn = document.getElementById('reset-btn');
+      const sceneEl = document.getElementById('vr-scene');
+      const spheresContainer = document.getElementById('spheres-container');
+      const bgImagesContainer = document.getElementById('bg-images-container');
+      const vrReticle = document.getElementById('vr-reticle');
+
+      let sphereCount = 0;
+
+      // --- 1. Start Menu Entrance Animation (GSAP) ---
+      gsap.from('.menu-stagger', {
+        y: 24,
+        opacity: 0,
+        duration: 1.1,
+        stagger: 0.14,
+        ease: 'power3.out'
+      });
+
+      gsap.to(menuGlow, {
+        scale: 1.25,
+        opacity: 0.45,
+        duration: 4.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut'
+      });
+
+      // --- 2. Floating Background Images arranged in a 360° circle ---
+      function createBackgroundImages() {
+        bgImagesContainer.innerHTML = '';
+
+        const total = IMAGE_IDS.length;
+        const radius = 15.5;
+
+        for (let i = 0; i < total; i++) {
+          const angle = (i / total) * Math.PI * 2;
+          const x = Math.cos(angle) * radius;
+          const z = Math.sin(angle) * radius;
+          const y = 2.0 + (i % 2 === 0 ? 1.8 : -0.8) + (Math.random() - 0.5) * 2.0;
+
+          const plane = document.createElement('a-plane');
+          plane.setAttribute('src', IMAGE_IDS[i]);
+          plane.setAttribute('width', (4.8 + Math.random() * 1.4).toFixed(2));
+          plane.setAttribute('height', (3.2 + Math.random() * 0.9).toFixed(2));
+          plane.setAttribute('position', `${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)}`);
+
+          // Face the center of the room
+          const rotY = -Math.atan2(x, z) * (180 / Math.PI) + 180;
+          plane.setAttribute('rotation', `0 ${rotY.toFixed(1)} 0`);
+
+          plane.setAttribute('material', {
+            shader: 'flat',
+            transparent: true,
+            opacity: 0.42,
+            side: 'double'
+          });
+
+          bgImagesContainer.appendChild(plane);
+
+          // Gentle floating drift for each image using GSAP
+          const posObj = { y: y };
+          gsap.to(posObj, {
+            y: y + (Math.random() > 0.5 ? 0.9 : -0.9),
+            duration: 5 + Math.random() * 4,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut',
+            delay: Math.random() * 2,
+            onUpdate: () => {
+              plane.object3D.position.y = posObj.y;
+            }
+          });
+        }
+
+        // Slowly rotate the entire background image ring around the user with GSAP
+        const ringRot = { y: 0 };
+        gsap.to(ringRot, {
+          y: Math.PI * 2,
+          duration: 130,
+          repeat: -1,
+          ease: 'none',
+          onUpdate: () => {
+            bgImagesContainer.object3D.rotation.y = ringRot.y;
+          }
+        });
+      }
+
+      // --- 3. Helper: Pick a random vibrant color different from currentColor ---
+      function getNextColor(excludeColor) {
+        const filtered = COLOR_PALETTE.filter(c => c !== excludeColor);
+        return filtered[Math.floor(Math.random() * filtered.length)];
+      }
+
+      // --- 4. Create an Interactive Glowing Light Sphere ---
+      function createSphere(options) {
+        const {
+          x, y, z,
+          radius = 0.28,
+          color = COLOR_PALETTE[Math.floor(Math.random() * COLOR_PALETTE.length)],
+          burstFrom = null // { x, y, z } origin if spawned from another sphere
+        } = options;
+
+        sphereCount++;
+
+        // Outer wrapper entity handles positioning & floating animation
+        const wrapper = document.createElement('a-entity');
+        wrapper.classList.add('interactive-sphere');
+
+        const startX = burstFrom ? burstFrom.x : x;
+        const startY = burstFrom ? burstFrom.y : y;
+        const startZ = burstFrom ? burstFrom.z : z;
+        wrapper.setAttribute('position', `${startX} ${startY} ${startZ}`);
+
+        // Glowing core sphere
+        const core = document.createElement('a-sphere');
+        core.setAttribute('radius', radius);
+        core.setAttribute('segments-width', 24);
+        core.setAttribute('segments-height', 16);
+        core.setAttribute('material', {
+          color: '#ffffff',
+          emissive: color,
+          emissiveIntensity: 1.6,
+          roughness: 0.15,
+          metalness: 0.1
+        });
+        core.classList.add('interactive-sphere');
+
+        // Soft outer halo / aura for light bloom effect
+        const halo = document.createElement('a-sphere');
+        halo.setAttribute('radius', radius * 1.45);
+        halo.setAttribute('segments-width', 18);
+        halo.setAttribute('segments-height', 12);
+        halo.setAttribute('material', {
+          color: color,
+          emissive: color,
+          emissiveIntensity: 0.85,
+          transparent: true,
+          opacity: 0.22,
+          shader: 'flat',
+          depthWrite: false
+        });
+
+        wrapper.appendChild(core);
+        wrapper.appendChild(halo);
+        spheresContainer.appendChild(wrapper);
+
+        // Start tiny so GSAP pops it in smoothly
+        wrapper.object3D.scale.set(0.001, 0.001, 0.001);
+
+        let isInteracting = false;
+        let floatTween = null;
+
+        // Track current animation position
+        const animState = { x: startX, y: startY, z: startZ, scale: 0.001 };
+
+        // Start gentle idle floating loop powered by GSAP
+        function startFloating() {
+          if (isInteracting) return;
+          const baseY = animState.y;
+          floatTween = gsap.to(animState, {
+            y: baseY + (Math.random() > 0.5 ? 0.28 : -0.28),
+            duration: 2.6 + Math.random() * 2.2,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut',
+            onUpdate: () => {
+              wrapper.object3D.position.y = animState.y;
+            }
+          });
+        }
+
+        // Spawn / Burst Animation using GSAP
+        if (burstFrom) {
+          // Burst outward from parent sphere's position
+          gsap.to(animState, {
+            x: x,
+            y: y,
+            z: z,
+            scale: 1,
+            duration: 0.85 + Math.random() * 0.35,
+            ease: 'back.out(1.6)',
+            onUpdate: () => {
+              wrapper.object3D.position.set(animState.x, animState.y, animState.z);
+              wrapper.object3D.scale.set(animState.scale, animState.scale, animState.scale);
+            },
+            onComplete: startFloating
+          });
+        } else {
+          // Smooth initial appearance
+          gsap.to(animState, {
+            scale: 1,
+            duration: 0.9 + Math.random() * 0.5,
+            delay: Math.random() * 0.4,
+            ease: 'elastic.out(1, 0.65)',
+            onUpdate: () => {
+              wrapper.object3D.scale.set(animState.scale, animState.scale, animState.scale);
+            },
+            onComplete: startFloating
+          });
+        }
+
+        // Subtle hover feedback for desktop & VR reticle
+        const handleEnter = () => {
+          if (isInteracting) return;
+          gsap.to(wrapper.object3D.scale, {
+            x: 1.22, y: 1.22, z: 1.22,
+            duration: 0.25,
+            ease: 'power2.out'
+          });
+          if (vrReticle) {
+            vrReticle.setAttribute('material', 'color', color);
+          }
+        };
+
+        const handleLeave = () => {
+          if (isInteracting) return;
+          gsap.to(wrapper.object3D.scale, {
+            x: 1, y: 1, z: 1,
+            duration: 0.3,
+            ease: 'power2.out'
+          });
+          if (vrReticle) {
+            vrReticle.setAttribute('material', 'color', '#e2e8f0');
+          }
+        };
+
+        // Main Click / Gaze Interaction: Contract & Spawn New Colored Spheres
+        const handleInteract = (evt) => {
+          if (evt && evt.stopPropagation) evt.stopPropagation();
+          if (isInteracting) return;
+          isInteracting = true;
+
+          if (floatTween) floatTween.kill();
+
+          const currentPos = {
+            x: wrapper.object3D.position.x,
+            y: wrapper.object3D.position.y,
+            z: wrapper.object3D.position.z
+          };
+
+          // Pick a vibrant new color for the offspring spheres
+          const nextColor = getNextColor(color);
+          const childRadius = Math.max(MIN_SPAWN_RADIUS, radius * 0.78);
+          const spawnCount = sphereCount >= MAX_SPHERES ? 2 : 3;
+
+          // Snappy contraction animation using GSAP
+          gsap.to(wrapper.object3D.scale, {
+            x: 0.001,
+            y: 0.001,
+            z: 0.001,
+            duration: 0.28,
+            ease: 'back.in(2.4)',
+            onStart: () => {
+              // Spawn new smaller spheres bursting outward around the clicked position
+              for (let i = 0; i < spawnCount; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = (Math.random() - 0.5) * Math.PI * 0.85;
+                const dist = 0.7 + Math.random() * 0.9;
+
+                const nx = currentPos.x + Math.cos(theta) * Math.cos(phi) * dist;
+                const ny = Math.max(0.2, Math.min(4.8, currentPos.y + Math.sin(phi) * dist));
+                const nz = currentPos.z + Math.sin(theta) * Math.cos(phi) * dist;
+
+                createSphere({
+                  x: nx,
+                  y: ny,
+                  z: nz,
+                  radius: childRadius,
+                  color: nextColor,
+                  burstFrom: currentPos
+                });
+              }
+            },
+            onComplete: () => {
+              // Cleanly remove contracted sphere from DOM
+              if (wrapper.parentNode) {
+                wrapper.parentNode.removeChild(wrapper);
+              }
+              sphereCount = Math.max(0, sphereCount - 1);
+            }
+          });
+        };
+
+        wrapper.addEventListener('mouseenter', handleEnter);
+        wrapper.addEventListener('mouseleave', handleLeave);
+        wrapper.addEventListener('click', handleInteract);
+        core.addEventListener('click', handleInteract);
+      }
+
+      // --- 5. Populate Initial Spheres Around the User ---
+      function spawnInitialSpheres() {
+        // Clear any existing spheres smoothly
+        spheresContainer.innerHTML = '';
+        sphereCount = 0;
+
+        for (let i = 0; i < INITIAL_SPHERE_COUNT; i++) {
+          const angle = (i / INITIAL_SPHERE_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+          const dist = 3.2 + Math.random() * 2.2;
+          const x = Math.cos(angle) * dist;
+          const z = Math.sin(angle) * dist;
+          const y = 0.9 + Math.random() * 2.2;
+
+          createSphere({
+            x, y, z,
+            radius: 0.24 + Math.random() * 0.14,
+            color: COLOR_PALETTE[i % COLOR_PALETTE.length]
+          });
+        }
+      }
+
+      // --- 6. Start Experience Handler ---
+      startBtn.addEventListener('click', () => {
+        // Fade out Start Menu with GSAP
+        gsap.to(startMenu, {
+          opacity: 0,
+          duration: 0.9,
+          ease: 'power2.inOut',
+          onComplete: () => {
+            startMenu.style.display = 'none';
+          }
+        });
+
+        // Reveal minimal HUD with GSAP
+        gsap.to(hud, {
+          opacity: 1,
+          duration: 1.0,
+          delay: 0.35,
+          ease: 'power2.out'
+        });
+
+        // Spawn initial light spheres
+        spawnInitialSpheres();
+      });
+
+      // --- 7. Reset Button Handler ---
+      resetBtn.addEventListener('click', () => {
+        const currentSpheres = spheresContainer.querySelectorAll(':scope > a-entity');
+        currentSpheres.forEach((el) => {
+          gsap.to(el.object3D.scale, {
+            x: 0.001, y: 0.001, z: 0.001,
+            duration: 0.35,
+            ease: 'power2.in'
+          });
+        });
+
+        gsap.delayedCall(0.4, () => {
+          spawnInitialSpheres();
+        });
+      });
+
+      // --- 8. Initialize Background Images Once A-Frame Scene Loads ---
+      if (sceneEl.hasLoaded) {
+        createBackgroundImages();
+      } else {
+        sceneEl.addEventListener('loaded', createBackgroundImages);
+      }
+    })();
+  </script>
+</body>
+</html>
